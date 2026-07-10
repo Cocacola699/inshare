@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>InShare — send anything, nearby</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2246%22 fill=%22%230a0a0f%22/><circle cx=%2250%22 cy=%2250%22 r=%2210%22 fill=%22%236366f1%22/><circle cx=%2250%22 cy=%2250%22 r=%2224%22 fill=%22none%22 stroke=%22%23ff6b6b%22 stroke-width=%224%22/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#08080c;
+  --bg2:#0f0f16;
+  --panel:#12121a;
+  --glass: rgba(255,255,255,0.035);
+  --glass-hi: rgba(255,255,255,0.07);
+  --border: rgba(255,255,255,0.08);
+  --border-hi: rgba(255,255,255,0.16);
+  --indigo:#6366f1;
+  --indigo-dim: #4a4dc4;
+  --indigo-glow: rgba(99,102,241,0.35);
+  --coral:#ff6b6b;
+  --coral-glow: rgba(255,107,107,0.3);
+  --text:#eaeaef;
+  --text-dim:#9494a3;
+  --text-faint:#5c5c6b;
+  --success:#4ade80;
+  --danger:#ff6b6b;
+  --radius:18px;
+  --radius-sm:12px;
+  --mono:'JetBrains Mono', monospace;
+  --sans:'Space Grotesk', sans-serif;
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{
+  margin:0; background:
+    radial-gradient(1200px 700px at 15% -10%, rgba(99,102,241,0.10), transparent 60%),
+    radial-gradient(1000px 600px at 110% 10%, rgba(255,107,107,0.08), transparent 55%),
+    var(--bg);
+  color:var(--text); font-family:var(--sans); overflow:hidden;
+}
+::-webkit-scrollbar{width:8px; height:8px;}
+::-webkit-scrollbar-thumb{background:var(--border-hi); border-radius:8px;}
+::-webkit-scrollbar-track{background:transparent;}
+button, input, textarea{font-family:inherit;}
+button{cursor:pointer;}
+a{color:var(--indigo-dim);}
+
+#app{ display:flex; height:100vh; width:100vw; position:relative; }
+
+/* ---------- Header ---------- */
+#topbar{
+  position:fixed; top:0; left:0; right:0; height:56px; z-index:50;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:0 14px; background:rgba(8,8,12,0.7); backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+}
+.brand{ display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; letter-spacing:0.3px; }
+.brand-mark{ width:26px; height:26px; position:relative; flex-shrink:0; }
+.brand-mark svg{ width:100%; height:100%; display:block; }
+.topbar-actions{ display:flex; align-items:center; gap:8px; }
+.icon-btn{
+  width:38px; height:38px; border-radius:11px; border:1px solid var(--border);
+  background:var(--glass); color:var(--text-dim); display:flex; align-items:center; justify-content:center;
+  font-size:17px; transition:all .15s ease; position:relative;
+}
+.icon-btn:hover{ background:var(--glass-hi); color:var(--text); border-color:var(--border-hi); }
+.icon-btn.active-toggle{ color:var(--indigo-dim); border-color:var(--indigo-dim); }
+.menu-toggle{ display:none; }
+.badge-dot{ position:absolute; top:5px; right:5px; width:8px; height:8px; border-radius:50%; background:var(--coral); box-shadow:0 0 0 2px var(--bg); }
+
+/* ---------- Layout ---------- */
+#body-row{ display:flex; width:100%; height:100%; padding-top:56px; }
+
+#sidebar{
+  width:320px; min-width:320px; height:calc(100vh - 56px); overflow-y:auto;
+  border-right:1px solid var(--border); background:rgba(15,15,22,0.5);
+  padding:18px 16px 30px; display:flex; flex-direction:column; gap:20px;
+}
+.side-section{ display:flex; flex-direction:column; gap:10px; }
+.side-title{ font-size:11px; text-transform:uppercase; letter-spacing:1.2px; color:var(--text-faint); font-weight:600; }
+
+.mycode-card{
+  border:1px solid var(--border); border-radius:var(--radius); padding:16px;
+  background:linear-gradient(160deg, var(--glass), transparent);
+  display:flex; flex-direction:column; align-items:center; gap:10px; text-align:center;
+}
+.mycode-label{ font-size:11px; color:var(--text-faint); letter-spacing:0.8px; text-transform:uppercase;}
+.mycode{
+  font-family:var(--mono); font-size:26px; font-weight:700; letter-spacing:3px; color:var(--text);
+  cursor:pointer; padding:6px 10px; border-radius:8px; transition:background .15s;
+}
+.mycode:hover{ background:var(--glass-hi); }
+.mycode.pending{ color:var(--text-faint); font-size:14px; letter-spacing:1px; font-weight:500;}
+#qrcode-box{ background:#fff; padding:8px; border-radius:12px; display:none; }
+#qrcode-box canvas, #qrcode-box img{ display:block; border-radius:4px; }
+.qr-toggle-link{ font-size:12px; color:var(--indigo-dim); background:none; border:none; text-decoration:underline; }
+
+.input-row{ display:flex; gap:8px; }
+input[type=text]{
+  flex:1; background:var(--glass); border:1px solid var(--border); color:var(--text);
+  padding:10px 12px; border-radius:10px; font-size:14px; outline:none; min-width:0;
+}
+input[type=text]:focus{ border-color:var(--indigo-dim); background:var(--glass-hi); }
+input[type=text].mono{ font-family:var(--mono); letter-spacing:1px; text-transform:uppercase; }
+.btn{
+  border:1px solid var(--border-hi); background:var(--glass-hi); color:var(--text);
+  padding:10px 14px; border-radius:10px; font-size:13px; font-weight:600; white-space:nowrap;
+  transition:all .15s ease;
+}
+.btn:hover{ border-color:var(--indigo-dim); }
+.btn:active{ transform:scale(0.97); }
+.btn-primary{ background:linear-gradient(135deg, var(--indigo), var(--indigo-dim)); border:none; color:#fff; box-shadow:0 4px 20px var(--indigo-glow); }
+.btn-primary:hover{ filter:brightness(1.1); }
+.btn-danger{ background:rgba(255,107,107,0.12); border-color:rgba(255,107,107,0.4); color:var(--coral); }
+.btn-danger:hover{ background:rgba(255,107,107,0.2); }
+.btn-block{ width:100%; }
+.btn-sm{ padding:7px 10px; font-size:12px; }
+.hint{ font-size:11.5px; color:var(--text-faint); line-height:1.5; }
+
+.room-status{
+  display:none; font-size:12px; padding:8px 10px; border-radius:10px; background:var(--glass);
+  border:1px solid var(--border); color:var(--text-dim); align-items:center; gap:8px;
+}
+.pulse-dot{ width:7px; height:7px; border-radius:50%; background:var(--success); flex-shrink:0; box-shadow:0 0 0 0 rgba(74,222,128,.6); animation:pulseDot 2s infinite; }
+@keyframes pulseDot{ 0%{box-shadow:0 0 0 0 rgba(74,222,128,.55);} 70%{box-shadow:0 0 0 7px rgba(74,222,128,0);} 100%{box-shadow:0 0 0 0 rgba(74,222,128,0);} }
+
+.device-list{ display:flex; flex-direction:column; gap:6px; }
+.device-empty{ font-size:12.5px; color:var(--text-faint); padding:14px 8px; text-align:center; border:1px dashed var(--border); border-radius:12px; }
+.device-item{
+  display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; cursor:pointer;
+  border:1px solid transparent; transition:all .15s ease; position:relative;
+}
+.device-item:hover{ background:var(--glass); }
+.device-item.active{ background:var(--glass-hi); border-color:var(--indigo-dim); }
+.device-avatar{
+  width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg, var(--indigo), var(--coral));
+  display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; color:#fff; flex-shrink:0;
+}
+.device-info{ flex:1; min-width:0; }
+.device-name{ font-size:13.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.device-id{ font-size:11px; color:var(--text-faint); font-family:var(--mono); }
+.device-unread{ background:var(--coral); color:#fff; font-size:10.5px; font-weight:700; min-width:18px; height:18px; border-radius:9px; display:flex; align-items:center; justify-content:center; padding:0 5px; }
+.online-dot{ width:8px; height:8px; border-radius:50%; background:var(--success); flex-shrink:0; }
+
+/* ---------- Main area ---------- */
+#main{ flex:1; height:calc(100vh - 56px); display:flex; flex-direction:column; min-width:0; position:relative; }
+
+.empty-state{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px; padding:30px; text-align:center;
+}
+.pulse-hero{ width:180px; height:180px; position:relative; display:flex; align-items:center; justify-content:center; }
+.pulse-ring{
+  position:absolute; border-radius:50%; border:1.5px solid var(--indigo-glow);
+  animation:ringOut 3s cubic-bezier(.2,.6,.4,1) infinite;
+}
+.pulse-ring:nth-child(2){ animation-delay:1s; border-color:var(--coral-glow); }
+.pulse-ring:nth-child(3){ animation-delay:2s; }
+@keyframes ringOut{
+  0%{ width:36px; height:36px; opacity:0.9; }
+  100%{ width:180px; height:180px; opacity:0; }
+}
+.pulse-core{ width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg, var(--indigo), var(--coral)); box-shadow:0 0 40px var(--indigo-glow); z-index:2; }
+.empty-title{ font-size:22px; font-weight:700; }
+.empty-sub{ font-size:14px; color:var(--text-dim); max-width:380px; line-height:1.6; }
+
+.chat-header{
+  display:flex; align-items:center; gap:12px; padding:12px 18px; border-bottom:1px solid var(--border);
+  background:rgba(15,15,22,0.4);
+}
+.chat-header .device-avatar{ width:34px; height:34px; font-size:13px; }
+.chat-header-info{ flex:1; min-width:0; }
+.chat-header-name{ font-size:14.5px; font-weight:700; }
+.chat-header-status{ font-size:11.5px; color:var(--success); }
+.call-actions{ display:flex; gap:6px; }
+
+#messages{ flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:4px; }
+.msg-row{ display:flex; margin-bottom:6px; }
+.msg-row.me{ justify-content:flex-end; }
+.msg-row.them{ justify-content:flex-start; }
+.bubble{
+  max-width:70%; padding:10px 13px; border-radius:16px; font-size:14px; line-height:1.5; word-wrap:break-word;
+  position:relative;
+}
+.msg-row.me .bubble{ background:linear-gradient(135deg, var(--indigo), var(--indigo-dim)); color:#fff; border-bottom-right-radius:4px; }
+.msg-row.them .bubble{ background:var(--panel); border:1px solid var(--border); border-bottom-left-radius:4px; }
+.bubble-time{ font-size:10px; opacity:0.6; margin-top:4px; display:block; }
+.system-msg{ text-align:center; font-size:11.5px; color:var(--text-faint); margin:10px 0; }
+
+.file-bubble{ display:flex; align-items:center; gap:10px; min-width:210px; }
+.file-icon{ width:38px; height:38px; border-radius:10px; background:rgba(255,255,255,0.12); display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
+.file-meta-text{ flex:1; min-width:0; }
+.file-name{ font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.file-size{ font-size:11px; opacity:0.75; }
+.file-progress-track{ height:4px; background:rgba(255,255,255,0.15); border-radius:3px; margin-top:6px; overflow:hidden; }
+.file-progress-fill{ height:100%; background:var(--coral); border-radius:3px; transition:width .15s; width:0%; }
+.file-dl-btn{ background:rgba(255,255,255,0.15); border:none; color:inherit; width:32px; height:32px; border-radius:8px; flex-shrink:0; font-size:15px; }
+.img-preview{ max-width:240px; border-radius:12px; display:block; margin-top:6px; }
+.vid-preview{ max-width:240px; border-radius:12px; display:block; margin-top:6px; }
+
+.voice-bubble{ display:flex; align-items:center; gap:10px; min-width:190px; }
+.voice-play-btn{ width:34px; height:34px; border-radius:50%; background:rgba(255,255,255,0.18); border:none; color:inherit; font-size:14px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+.voice-wave{ flex:1; height:24px; display:flex; align-items:center; gap:2px; }
+.voice-wave span{ width:3px; background:currentColor; opacity:0.5; border-radius:2px; }
+.voice-dur{ font-size:11px; opacity:0.75; }
+
+#dropzone-overlay{
+  position:absolute; inset:0; background:rgba(99,102,241,0.12); backdrop-filter:blur(4px);
+  border:2px dashed var(--indigo); border-radius:var(--radius); display:none; align-items:center; justify-content:center;
+  font-size:18px; font-weight:700; color:var(--indigo-dim); z-index:20; margin:10px; pointer-events:none;
+}
+
+#composer{
+  display:flex; align-items:flex-end; gap:8px; padding:12px 16px; border-top:1px solid var(--border);
+  background:rgba(15,15,22,0.5);
+}
+#composer textarea{
+  flex:1; background:var(--glass); border:1px solid var(--border); color:var(--text); border-radius:16px;
+  padding:11px 14px; font-size:14px; resize:none; outline:none; max-height:120px; line-height:1.4;
+}
+#composer textarea:focus{ border-color:var(--indigo-dim); }
+.composer-btn{
+  width:42px; height:42px; border-radius:50%; border:1px solid var(--border); background:var(--glass);
+  display:flex; align-items:center; justify-content:center; font-size:18px; color:var(--text-dim); flex-shrink:0;
+}
+.composer-btn:hover{ background:var(--glass-hi); color:var(--text); }
+.composer-btn.send{ background:linear-gradient(135deg, var(--indigo), var(--indigo-dim)); color:#fff; border:none; }
+.composer-btn.recording{ background:var(--coral); color:#fff; border:none; animation:recPulse 1.2s infinite; }
+@keyframes recPulse{ 0%,100%{box-shadow:0 0 0 0 rgba(255,107,107,.5);} 50%{box-shadow:0 0 0 8px rgba(255,107,107,0);} }
+.rec-indicator{ font-family:var(--mono); font-size:12px; color:var(--coral); display:flex; align-items:center; gap:6px; padding:0 8px; }
+
+/* ---------- Call overlay ---------- */
+#call-overlay{
+  position:fixed; inset:0; background:#000; z-index:200; display:none; flex-direction:column;
+}
+#call-overlay.show{ display:flex; }
+.call-videos{ flex:1; position:relative; background:#000; overflow:hidden; }
+#remote-video{ width:100%; height:100%; object-fit:cover; background:#050508; }
+#local-video-wrap{
+  position:absolute; bottom:100px; right:20px; width:130px; height:180px; border-radius:14px; overflow:hidden;
+  border:2px solid rgba(255,255,255,0.2); box-shadow:0 10px 30px rgba(0,0,0,0.5); background:#111;
+}
+#local-video{ width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+.call-status-bar{
+  position:absolute; top:0; left:0; right:0; padding:16px 20px; display:flex; justify-content:space-between; align-items:center;
+  background:linear-gradient(180deg, rgba(0,0,0,0.6), transparent);
+}
+.call-peer-name{ font-weight:700; font-size:15px; }
+.call-timer{ font-family:var(--mono); font-size:13px; color:var(--text-dim); }
+.call-controls{
+  display:flex; justify-content:center; gap:14px; padding:24px; background:linear-gradient(0deg, rgba(0,0,0,0.7), transparent);
+}
+.call-ctrl-btn{
+  width:56px; height:56px; border-radius:50%; border:none; background:rgba(255,255,255,0.12); color:#fff; font-size:22px;
+  display:flex; align-items:center; justify-content:center; backdrop-filter:blur(10px);
+}
+.call-ctrl-btn.off{ background:rgba(255,255,255,0.35); }
+.call-ctrl-btn.hangup{ background:var(--danger); }
+.call-ctrl-btn.active{ background:var(--indigo); }
+.audio-call-visual{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; }
+.audio-avatar{ width:120px; height:120px; border-radius:50%; background:linear-gradient(135deg, var(--indigo), var(--coral)); display:flex; align-items:center; justify-content:center; font-size:42px; font-weight:700; color:#fff; }
+
+#incoming-call-toast{
+  position:fixed; top:70px; right:20px; z-index:210; background:var(--panel); border:1px solid var(--border-hi);
+  border-radius:var(--radius); padding:16px; width:280px; box-shadow:0 20px 50px rgba(0,0,0,0.5); display:none;
+}
+#incoming-call-toast.show{ display:block; }
+.incoming-title{ font-weight:700; font-size:14px; margin-bottom:4px; }
+.incoming-sub{ font-size:12px; color:var(--text-dim); margin-bottom:12px; }
+.incoming-actions{ display:flex; gap:8px; }
+
+/* ---------- Clipboard popover ---------- */
+#clipboard-pop{
+  position:fixed; top:60px; right:14px; width:300px; background:var(--panel); border:1px solid var(--border-hi);
+  border-radius:var(--radius); padding:16px; z-index:100; box-shadow:0 20px 50px rgba(0,0,0,0.5); display:none;
+}
+#clipboard-pop.show{ display:block; }
+.cp-row{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.toggle{ width:40px; height:22px; background:var(--border-hi); border-radius:12px; position:relative; border:none; flex-shrink:0; transition:background .15s; }
+.toggle.on{ background:var(--indigo); }
+.toggle::after{ content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; transition:transform .15s; }
+.toggle.on::after{ transform:translateX(18px); }
+.cp-box{ background:var(--glass); border:1px solid var(--border); border-radius:10px; padding:10px; font-size:12.5px; color:var(--text-dim); max-height:70px; overflow-y:auto; word-break:break-word; margin-bottom:8px; }
+
+/* ---------- Settings modal ---------- */
+.modal-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); z-index:150; display:none; align-items:center; justify-content:center; padding:20px; }
+.modal-backdrop.show{ display:flex; }
+.modal{ background:var(--panel); border:1px solid var(--border-hi); border-radius:var(--radius); padding:24px; width:100%; max-width:420px; max-height:85vh; overflow-y:auto; }
+.modal h3{ margin:0 0 16px; font-size:18px; }
+.modal label{ font-size:12px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.6px; display:block; margin:14px 0 6px; }
+.modal-close-row{ display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+
+/* ---------- Toasts ---------- */
+#toast-stack{ position:fixed; bottom:20px; right:20px; z-index:300; display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+.toast{
+  background:var(--panel); border:1px solid var(--border-hi); border-left:3px solid var(--indigo);
+  padding:11px 16px; border-radius:10px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,0.4);
+  animation:toastIn .25s ease; max-width:300px;
+}
+.toast.error{ border-left-color:var(--danger); }
+.toast.success{ border-left-color:var(--success); }
+@keyframes toastIn{ from{ opacity:0; transform:translateY(10px); } to{ opacity:1; transform:translateY(0);} }
+
+/* ---------- Mobile ---------- */
+.menu-toggle{ display:none; }
+@media (max-width: 880px){
+  .menu-toggle{ display:flex; }
+  #sidebar{
+    position:fixed; top:56px; left:0; bottom:0; z-index:60; width:82%; max-width:340px;
+    transform:translateX(-105%); transition:transform .25s ease; box-shadow:20px 0 50px rgba(0,0,0,0.5);
+  }
+  #sidebar.open{ transform:translateX(0); }
+  #sidebar-backdrop{ display:none; position:fixed; inset:56px 0 0 0; background:rgba(0,0,0,0.5); z-index:55; }
+  #sidebar-backdrop.show{ display:block; }
+  .bubble{ max-width:82%; }
+  #local-video-wrap{ width:96px; height:130px; bottom:90px; right:12px; }
+  #clipboard-pop{ width:calc(100% - 28px); right:14px; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="topbar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#0a0a0f" stroke="rgba(255,255,255,0.08)" stroke-width="1"/><circle cx="50" cy="50" r="10" fill="#6366f1"/><circle cx="50" cy="50" r="24" fill="none" stroke="#ff6b6b" stroke-width="4"/></svg>
+      </span>
+      InShare
+    </div>
+    <div class="topbar-actions">
+      <button class="icon-btn menu-toggle" id="btn-menu-toggle" title="Devices">☰</button>
+      <button class="icon-btn" id="btn-clipboard" title="Clipboard sync">📋</button>
+      <button class="icon-btn" id="btn-settings" title="Settings">⚙</button>
+    </div>
+  </div>
+
+  <div id="body-row">
+    <div id="sidebar-backdrop"></div>
+    <div id="sidebar">
+
+      <div class="side-section">
+        <div class="side-title">Your code</div>
+        <div class="mycode-card">
+          <div class="mycode-label">Share this to connect</div>
+          <div class="mycode pending" id="mycode-display">connecting…</div>
+          <button class="qr-toggle-link" id="btn-toggle-qr">Show QR code</button>
+          <div id="qrcode-box"></div>
+        </div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-title">Connect to a device</div>
+        <div class="input-row">
+          <input type="text" id="input-connect-code" class="mono" placeholder="ENTER CODE" maxlength="12">
+          <button class="btn btn-primary" id="btn-connect">Connect</button>
+        </div>
+        <div class="hint">Ask the other device for their code, or scan their QR.</div>
+      </div>
+
+      <div class="side-section">
+        <div class="side-title">Nearby / room</div>
+        <div class="input-row">
+          <input type="text" id="input-room-name" placeholder="e.g. living-room" maxlength="40">
+          <button class="btn" id="btn-join-room">Join</button>
+        </div>
+        <div class="hint">Everyone who enters the same room name finds each other automatically. The first device to join keeps the room open.</div>
+        <div class="room-status" id="room-status"><span class="pulse-dot"></span><span id="room-status-text"></span></div>
+      </div>
+
+      <div class="side-section" style="flex:1;">
+        <div class="side-title">Devices <span id="device-count" style="color:var(--text-faint); font-weight:400;"></span></div>
+        <div class="device-list" id="device-list">
+          <div class="device-empty">No devices connected yet</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="main">
+      <div class="empty-state" id="empty-state">
+        <div class="pulse-hero">
+          <div class="pulse-ring"></div>
+          <div class="pulse-ring"></div>
+          <div class="pulse-ring"></div>
+          <div class="pulse-core"></div>
+        </div>
+        <div class="empty-title">Nothing connected yet</div>
+        <div class="empty-sub">Share your code or QR with a nearby device, join a named room, or paste in someone else's code to start sending files, messages, and calls — no accounts, no uploads to a server.</div>
+      </div>
+
+      <div id="dropzone-overlay">Drop to send</div>
+
+      <div id="chat-view" style="display:none; flex-direction:column; height:100%;">
+        <div class="chat-header">
+          <div class="device-avatar" id="chat-avatar">?</div>
+          <div class="chat-header-info">
+            <div class="chat-header-name" id="chat-name">—</div>
+            <div class="chat-header-status" id="chat-status">connected</div>
+          </div>
+          <div class="call-actions">
+            <button class="icon-btn" id="btn-call-audio" title="Voice call">📞</button>
+            <button class="icon-btn" id="btn-call-video" title="Video call">🎥</button>
+            <button class="icon-btn" id="btn-call-screen" title="Share screen">🖥️</button>
+            <button class="icon-btn" id="btn-disconnect" title="Disconnect">✕</button>
+          </div>
+        </div>
+        <div id="messages"></div>
+        <div id="composer">
+          <button class="composer-btn" id="btn-attach" title="Send file">📎</button>
+          <textarea id="text-input" placeholder="Type a message…" rows="1"></textarea>
+          <button class="composer-btn" id="btn-mic" title="Record voice message">🎤</button>
+          <button class="composer-btn send" id="btn-send" title="Send">➤</button>
+        </div>
+        <input type="file" id="file-input" style="display:none" multiple>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="clipboard-pop">
+  <div class="cp-row">
+    <div style="font-weight:700; font-size:14px;">Clipboard sync</div>
+    <button class="toggle" id="toggle-clipboard-sync"></button>
+  </div>
+  <div class="hint" style="margin-bottom:10px;">When on, your copied text is automatically sent to the active device. Needs clipboard permission.</div>
+  <div class="side-title" style="margin-bottom:6px;">Last sent</div>
+  <div class="cp-box" id="cp-last-sent">—</div>
+  <div class="side-title" style="margin-bottom:6px;">Last received</div>
+  <div class="cp-box" id="cp-last-received">—</div>
+  <div style="display:flex; gap:8px;">
+    <button class="btn btn-sm" style="flex:1;" id="btn-send-clipboard-now">Send now</button>
+    <button class="btn btn-sm" style="flex:1;" id="btn-copy-received">Copy received</button>
+  </div>
+</div>
+
+<div id="incoming-call-toast">
+  <div class="incoming-title" id="incoming-call-title">Incoming call</div>
+  <div class="incoming-sub" id="incoming-call-sub">from device</div>
+  <div class="incoming-actions">
+    <button class="btn btn-primary btn-sm" style="flex:1;" id="btn-accept-call">Accept</button>
+    <button class="btn btn-danger btn-sm" style="flex:1;" id="btn-decline-call">Decline</button>
+  </div>
+</div>
+
+<div id="call-overlay">
+  <div class="call-status-bar">
+    <div>
+      <div class="call-peer-name" id="call-peer-name">Device</div>
+      <div class="call-timer" id="call-timer">00:00</div>
+    </div>
+    <div></div>
+  </div>
+  <div class="call-videos" id="call-videos">
+    <video id="remote-video" autoplay playsinline></video>
+    <div id="local-video-wrap"><video id="local-video" autoplay playsinline muted></video></div>
+    <div class="audio-call-visual" id="audio-call-visual" style="display:none;">
+      <div class="audio-avatar" id="audio-call-avatar">?</div>
+      <div style="font-size:15px; color:var(--text-dim);">Voice call in progress</div>
+    </div>
+  </div>
+  <div class="call-controls">
+    <button class="call-ctrl-btn" id="btn-toggle-mic" title="Mute">🎙️</button>
+    <button class="call-ctrl-btn" id="btn-toggle-cam" title="Camera">📷</button>
+    <button class="call-ctrl-btn" id="btn-toggle-screen-incall" title="Share screen">🖥️</button>
+    <button class="call-ctrl-btn hangup" id="btn-hangup" title="End call">☎</button>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="settings-modal">
+  <div class="modal">
+    <h3>Settings</h3>
+    <label>Nickname</label>
+    <input type="text" id="input-nickname" placeholder="Your name">
+    <label>Custom TURN server (optional — fixes connections over VPNs / strict NATs)</label>
+    <input type="text" id="input-turn-url" placeholder="turn:your.server:3478">
+    <input type="text" id="input-turn-user" placeholder="username" style="margin-top:8px;">
+    <input type="text" id="input-turn-pass" placeholder="credential" style="margin-top:8px;">
+    <div class="hint" style="margin-top:8px;">Leave blank to use the default public STUN servers only.</div>
+    <div class="modal-close-row">
+      <button class="btn" id="btn-settings-cancel">Cancel</button>
+      <button class="btn btn-primary" id="btn-settings-save">Save & reconnect</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-stack"></div>
+
+<script>
+(function(){
+"use strict";
+
+/* ================= State ================= */
+const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function genCode(len){ let s=''; for(let i=0;i<len;i++) s+=CHARSET[Math.floor(Math.random()*CHARSET.length)]; return s; }
+
+const state = {
+  peer: null,
+  myId: '',
+  nickname: localStorage.getItem('inshare_nick') || ('Guest-' + genCode(3)),
+  connections: {},   // id -> {conn, nickname, chat:[], unread}
+  activeId: null,
+  hostPeer: null,
+  roomConn: null,
+  roomName: null,
+  isRoomHost: false,
+  roomMembers: {},   // id -> nickname (host-side)
+  incomingFiles: {}, // id -> {name,size,mime,total,chunks,received,kind}
+  localStream: null,
+  screenStream: null,
+  activeCall: null,
+  callWithId: null,
+  callVideo: false,
+  callTimerInt: null,
+  callSeconds: 0,
+  pendingCall: null,
+  mediaRecorder: null,
+  recChunks: [],
+  recStart: 0,
+  recTimerInt: null,
+  clipboardSyncOn: false,
+  clipboardInterval: null,
+  lastClipboardSent: '',
+  lastClipboardReceived: '',
+  turnConfig: JSON.parse(localStorage.getItem('inshare_turn') || 'null'),
+};
+
+const CHUNK_SIZE = 64 * 1024;
+const BUFFER_LIMIT = 4 * 1024 * 1024;
+
+/* ================= Helpers ================= */
+function $(sel){ return document.querySelector(sel); }
+function el(tag, cls, html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!==undefined) e.innerHTML=html; return e; }
+function esc(s){ const d=document.createElement('div'); d.textContent = s==null?'':String(s); return d.innerHTML; }
+function formatBytes(b){
+  if(b===0) return '0 B';
+  const u=['B','KB','MB','GB']; const i=Math.floor(Math.log(b)/Math.log(1024));
+  return (b/Math.pow(1024,i)).toFixed(i===0?0:1) + ' ' + u[i];
+}
+function nowTime(){ const d=new Date(); return d.getHours().toString().padStart(2,'0')+':'+d.getMinutes().toString().padStart(2,'0'); }
+function initials(name){ return (name||'?').trim().slice(0,2).toUpperCase(); }
+function arrayBufferToBase64(buf){
+  let binary=''; const bytes=new Uint8Array(buf); const len=bytes.byteLength;
+  const CH = 0x8000;
+  for(let i=0;i<len;i+=CH){ binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i+CH,len))); }
+  return btoa(binary);
+}
+function base64ToArrayBuffer(b64){
+  const binary = atob(b64); const len = binary.length; const bytes = new Uint8Array(len);
+  for(let i=0;i<len;i++) bytes[i]=binary.charCodeAt(i);
+  return bytes.buffer;
+}
+function showToast(msg, type){
+  const t = el('div', 'toast'+(type?' '+type:''), esc(msg));
+  $('#toast-stack').appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity .3s'; setTimeout(()=>t.remove(), 300); }, 3800);
+}
+function scrollMessagesToBottom(){ const m=$('#messages'); if(m) m.scrollTop = m.scrollHeight; }
+
+/* ================= Peer / connection setup ================= */
+function iceOptions(){
+  if(state.turnConfig && state.turnConfig.url){
+    return { config: { iceServers: [
+      {urls:'stun:stun.l.google.com:19302'},
+      {urls: state.turnConfig.url, username: state.turnConfig.username||undefined, credential: state.turnConfig.credential||undefined}
+    ]}};
+  }
+  return {};
+}
+
+function initPeer(){
+  const id = 'is-' + genCode(6);
+  const peer = new Peer(id, Object.assign({debug:0}, iceOptions()));
+  peer.on('open', pid=>{
+    state.myId = pid;
+    const disp = $('#mycode-display');
+    disp.textContent = pid.replace('is-','');
+    disp.classList.remove('pending');
+    buildQr(pid);
+  });
+  peer.on('connection', conn=> setupIncomingConnection(conn));
+  peer.on('call', call=> handleIncomingCall(call));
+  peer.on('error', err=>{
+    console.warn('peer error', err);
+    if(err && err.type==='unavailable-id'){
+      // extremely rare collision, retry
+      setTimeout(()=>{ state.peer = initPeer(); }, 300);
+    } else if(err && err.type==='peer-unavailable'){
+      showToast('That code is not reachable right now.', 'error');
+    } else {
+      showToast('Connection issue: '+(err && err.type ? err.type : 'unknown'), 'error');
+    }
+  });
+  peer.on('disconnected', ()=>{ try{ peer.reconnect(); }catch(e){} });
+  return peer;
+}
+
+function buildQr(id){
+  const box = $('#qrcode-box');
+  box.innerHTML='';
+  try{
+    new QRCode(box, { text: id, width:150, height:150, colorDark:'#0a0a0f', colorLight:'#ffffff' });
+  }catch(e){ /* qr lib unavailable, ignore silently */ }
+}
+
+function fullTargetId(code){
+  code = code.trim();
+  if(!code) return '';
+  if(code.startsWith('is-')) return code;
+  return 'is-' + code.toUpperCase();
+}
+
+function connectToPeer(targetId){
+  targetId = fullTargetId(targetId);
+  if(!targetId || targetId===state.myId) return;
+  if(state.connections[targetId]){ setActive(targetId); return; }
+  const conn = state.peer.connect(targetId, {reliable:true, serialization:'json', metadata:{nickname:state.nickname}});
+  attachConnHandlers(conn, true);
+}
+
+function setupIncomingConnection(conn){
+  attachConnHandlers(conn, false);
+}
+
+function attachConnHandlers(conn, isOutgoing){
+  conn.on('open', ()=>{
+    registerConnection(conn);
+    conn.send({type:'hello', nickname: state.nickname});
+  });
+  conn.on('data', data=> handleData(conn.peer, data));
+  conn.on('close', ()=> removeConnection(conn.peer));
+  conn.on('error', e=>{ console.warn('conn error', e); });
+}
+
+function registerConnection(conn){
+  if(!state.connections[conn.peer]){
+    state.connections[conn.peer] = { conn, nickname: (conn.metadata && conn.metadata.nickname) || 'Device', chat:[], unread:0 };
+    appendSystemMsg(conn.peer, 'Connected');
+    showToast('Connected to '+ (state.connections[conn.peer].nickname), 'success');
+  } else {
+    state.connections[conn.peer].conn = conn;
+  }
+  if(!state.activeId) setActive(conn.peer); else renderDeviceList();
+  renderDeviceList();
+  if(state.activeId===conn.peer) renderChatHeader();
+}
+
+function removeConnection(id){
+  if(!state.connections[id]) return;
+  const nick = state.connections[id].nickname;
+  delete state.connections[id];
+  showToast(nick+' disconnected', 'error');
+  renderDeviceList();
+  if(state.activeId===id){
+    state.activeId = Object.keys(state.connections)[0] || null;
+    renderActivePanel();
+  }
+}
+
+function setActive(id){
+  state.activeId = id;
+  if(state.connections[id]) state.connections[id].unread = 0;
+  renderDeviceList();
+  renderActivePanel();
+  closeSidebarMobile();
+}
+
+/* ================= Data handling ================= */
+function handleData(fromId, data){
+  const c = state.connections[fromId];
+  if(!c) return;
+  switch(data.type){
+    case 'hello':
+      c.nickname = data.nickname || c.nickname;
+      renderDeviceList(); if(state.activeId===fromId) renderChatHeader();
+      break;
+    case 'chat':
+      addChatEntry(fromId, {from:'them', kind:'text', text:data.text, time:nowTime()});
+      break;
+    case 'clipboard':
+      state.lastClipboardReceived = data.text;
+      $('#cp-last-received').textContent = data.text || '(empty)';
+      showToast((c.nickname||'Device')+' shared clipboard text', 'success');
+      appendSystemMsg(fromId, 'Shared clipboard text');
+      break;
+    case 'file-meta':
+      state.incomingFiles[data.id] = {name:data.name, size:data.size, mime:data.mime, total:data.total, chunks:[], received:0, kind:data.kind||'file'};
+      addChatEntry(fromId, {from:'them', kind:data.kind||'file', id:data.id, name:data.name, size:data.size, mime:data.mime, progress:0, incoming:true, time:nowTime()});
+      break;
+    case 'file-chunk': {
+      const f = state.incomingFiles[data.id];
+      if(f){
+        f.chunks[data.index] = base64ToArrayBuffer(data.data);
+        f.received++;
+        updateProgress(data.id, Math.round(f.received / f.total * 100));
+      }
+      break;
+    }
+    case 'file-done': {
+      const f = state.incomingFiles[data.id];
+      if(f){
+        const blob = new Blob(f.chunks, {type: f.mime || 'application/octet-stream'});
+        const url = URL.createObjectURL(blob);
+        markFileReady(data.id, url, f);
+        delete state.incomingFiles[data.id];
+      }
+      break;
+    }
+    case 'room-list':
+      (data.members||[]).forEach(m=>{ if(m.id!==state.myId) connectToPeer(m.id); });
+      break;
+  }
+  if(state.activeId !== fromId){
+    c.unread = (c.unread||0)+1;
+    renderDeviceList();
+  }
+}
+
+/* ================= Chat rendering ================= */
+function addChatEntry(peerId, entry){
+  const c = state.connections[peerId];
+  if(!c) return;
+  c.chat.push(entry);
+  if(state.activeId===peerId) renderMessages();
+}
+function appendSystemMsg(peerId, text){
+  const c = state.connections[peerId];
+  if(!c) return;
+  c.chat.push({kind:'system', text});
+  if(state.activeId===peerId) renderMessages();
+}
+
+function renderMessages(){
+  const box = $('#messages');
+  const c = state.connections[state.activeId];
+  box.innerHTML='';
+  if(!c) return;
+  c.chat.forEach(m=>{
+    if(m.kind==='system'){
+      box.appendChild(el('div','system-msg', esc(m.text)));
+      return;
+    }
+    const row = el('div', 'msg-row '+(m.from==='me'?'me':'them'));
+    const bubble = el('div','bubble');
+    if(m.kind==='text'){
+      bubble.innerHTML = esc(m.text) + '<span class="bubble-time">'+esc(m.time||'')+'</span>';
+    } else if(m.kind==='file' || m.kind==='video'){
+      bubble.appendChild(buildFileBubble(m));
+    } else if(m.kind==='voice'){
+      bubble.appendChild(buildVoiceBubble(m));
+    }
+    row.appendChild(bubble);
+    box.appendChild(row);
+  });
+  scrollMessagesToBottom();
+}
+
+function buildFileBubble(m){
+  const wrap = el('div','file-bubble');
+  wrap.dataset.fileId = m.id;
+  const icon = el('div','file-icon', m.mime && m.mime.startsWith('image/') ? '🖼️' : (m.mime && m.mime.startsWith('video/') ? '🎬' : '📄'));
+  const meta = el('div','file-meta-text');
+  meta.appendChild(el('div','file-name', esc(m.name)));
+  meta.appendChild(el('div','file-size', formatBytes(m.size)));
+  if(m.incoming && !m.url){
+    const track = el('div','file-progress-track');
+    const fill = el('div','file-progress-fill'); fill.style.width = (m.progress||0)+'%'; fill.dataset.role='fill';
+    track.appendChild(fill);
+    meta.appendChild(track);
+  }
+  wrap.appendChild(icon); wrap.appendChild(meta);
+  if(m.url){
+    if(m.mime && m.mime.startsWith('image/')){
+      const img = el('img','img-preview'); img.src=m.url;
+      const holder = el('div',''); holder.appendChild(wrap.cloneNode(true));
+      const outer = el('div','');
+      outer.appendChild(wrap);
+      const dl = el('a'); dl.href=m.url; dl.download=m.name; dl.className='file-dl-btn'; dl.textContent='⬇';
+      wrap.appendChild(dl);
+      const container = el('div','');
+      container.appendChild(outer.firstChild ? outer.firstChild : wrap);
+      const finalWrap = el('div','');
+      finalWrap.appendChild(wrap);
+      finalWrap.appendChild(img);
+      return finalWrap;
+    } else if(m.mime && m.mime.startsWith('video/')){
+      const vid = el('video','vid-preview'); vid.src=m.url; vid.controls=true;
+      const dl = el('a'); dl.href=m.url; dl.download=m.name; dl.className='file-dl-btn'; dl.textContent='⬇';
+      wrap.appendChild(dl);
+      const finalWrap = el('div','');
+      finalWrap.appendChild(wrap);
+      finalWrap.appendChild(vid);
+      return finalWrap;
+    } else {
+      const dl = el('a'); dl.href=m.url; dl.download=m.name; dl.className='file-dl-btn'; dl.textContent='⬇';
+      wrap.appendChild(dl);
+    }
+  }
+  return wrap;
+}
+
+function buildVoiceBubble(m){
+  const wrap = el('div','voice-bubble');
+  wrap.dataset.fileId = m.id;
+  const btn = el('button','voice-play-btn','▶');
+  const wave = el('div','voice-wave');
+  for(let i=0;i<18;i++){ const bar=el('span'); bar.style.height=(6+Math.random()*16)+'px'; wave.appendChild(bar); }
+  const dur = el('div','voice-dur', m.url ? '' : '…');
+  wrap.appendChild(btn); wrap.appendChild(wave); wrap.appendChild(dur);
+  if(m.url){
+    const audio = new Audio(m.url);
+    audio.onloadedmetadata = ()=>{ if(isFinite(audio.duration)) dur.textContent = Math.round(audio.duration)+'s'; };
+    let playing=false;
+    btn.onclick = ()=>{
+      if(playing){ audio.pause(); btn.textContent='▶'; playing=false; }
+      else { audio.play(); btn.textContent='⏸'; playing=true; }
+    };
+    audio.onended = ()=>{ btn.textContent='▶'; playing=false; };
+  } else {
+    btn.disabled = true; btn.style.opacity='0.4';
+  }
+  return wrap;
+}
+
+function updateProgress(fileId, pct){
+  const fillEl = document.querySelector('.file-bubble[data-file-id="'+fileId+'"] [data-role="fill"]');
+  if(fillEl) fillEl.style.width = pct+'%';
+  // also update state entry if present
+  const c = state.connections[state.activeId];
+  if(c){ const entry = c.chat.find(m=>m.id===fileId); if(entry) entry.progress = pct; }
+}
+
+function markFileReady(fileId, url, meta){
+  // find the connection that owns this transfer (search all, since active may differ)
+  for(const pid in state.connections){
+    const c = state.connections[pid];
+    const entry = c.chat.find(m=>m.id===fileId);
+    if(entry){
+      entry.url = url; entry.mime = meta.mime; entry.name = entry.name || meta.name;
+      if(state.activeId===pid) renderMessages();
+      return;
+    }
+  }
+}
+
+/* ================= File sending ================= */
+function sendFiles(fileList, kind){
+  const targetId = state.activeId;
+  if(!targetId){ showToast('Connect to a device first', 'error'); return; }
+  Array.from(fileList).forEach(file=> sendOneFile(file, targetId, kind||'file'));
+}
+
+function sendOneFile(file, targetId, kind){
+  const c = state.connections[targetId];
+  if(!c) return;
+  const conn = c.conn;
+  const id = 'f'+Date.now()+Math.random().toString(36).slice(2,8);
+  const total = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+  conn.send({type:'file-meta', id, name:file.name, size:file.size, mime:file.type, total, kind});
+  const localUrl = URL.createObjectURL(file);
+  addChatEntry(targetId, {from:'me', kind: kind, id, name:file.name, size:file.size, mime:file.type, url:localUrl, progress:100});
+
+  let offset = 0, index = 0;
+  function sendChunk(){
+    const dc = conn.dataChannel;
+    if(dc && dc.bufferedAmount > BUFFER_LIMIT){ setTimeout(sendChunk, 40); return; }
+    const slice = file.slice(offset, offset + CHUNK_SIZE);
+    const reader = new FileReader();
+    reader.onload = e=>{
+      try{
+        conn.send({type:'file-chunk', id, index, data: arrayBufferToBase64(e.target.result)});
+      }catch(err){ console.warn('send chunk failed', err); }
+      offset += CHUNK_SIZE; index++;
+      if(offset < file.size){ setTimeout(sendChunk, 0); }
+      else { conn.send({type:'file-done', id}); }
+    };
+    reader.readAsArrayBuffer(slice);
+  }
+  sendChunk();
+}
+
+/* ================= Voice recording ================= */
+async function toggleVoiceRecording(){
+  if(state.mediaRecorder && state.mediaRecorder.state==='recording'){
+    state.mediaRecorder.stop();
+    return;
+  }
+  if(!state.activeId){ showToast('Connect to a device first', 'error'); return; }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+    const rec = new MediaRecorder(stream, {mimeType});
+    state.recChunks = [];
+    rec.ondataavailable = e=>{ if(e.data.size>0) state.recChunks.push(e.data); };
+    rec.onstop = ()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      clearInterval(state.recTimerInt);
+      $('#btn-mic').classList.remove('recording');
+      $('#btn-mic').textContent='🎤';
+      const blob = new Blob(state.recChunks, {type:mimeType});
+      if(blob.size>0){
+        const file = new File([blob], 'voice-message.webm', {type:mimeType});
+        sendOneFile(file, state.activeId, 'voice');
+      }
+    };
+    state.mediaRecorder = rec;
+    rec.start();
+    state.recStart = Date.now();
+    $('#btn-mic').classList.add('recording');
+    $('#btn-mic').textContent='⏹';
+  }catch(err){
+    showToast('Microphone access denied', 'error');
+  }
+}
+
+/* ================= Calls ================= */
+async function startCall(withVideo){
+  const targetId = state.activeId;
+  if(!targetId){ showToast('Connect to a device first', 'error'); return; }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true, video: withVideo});
+    state.localStream = stream;
+    state.callVideo = withVideo;
+    state.callWithId = targetId;
+    const call = state.peer.call(targetId, stream, {metadata:{video: withVideo, nickname: state.nickname}});
+    attachCallHandlers(call);
+    state.activeCall = call;
+    openCallUI(withVideo);
+  }catch(err){
+    showToast('Could not access camera/microphone', 'error');
+  }
+}
+
+function handleIncomingCall(call){
+  state.pendingCall = call;
+  const nick = (call.metadata && call.metadata.nickname) || (state.connections[call.peer] && state.connections[call.peer].nickname) || 'Someone';
+  $('#incoming-call-title').textContent = (call.metadata && call.metadata.video ? 'Incoming video call' : 'Incoming voice call');
+  $('#incoming-call-sub').textContent = 'from '+nick;
+  $('#incoming-call-toast').classList.add('show');
+}
+
+async function acceptIncomingCall(){
+  const call = state.pendingCall;
+  if(!call) return;
+  $('#incoming-call-toast').classList.remove('show');
+  const withVideo = !!(call.metadata && call.metadata.video);
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true, video: withVideo});
+    state.localStream = stream;
+    state.callVideo = withVideo;
+    state.callWithId = call.peer;
+    call.answer(stream);
+    attachCallHandlers(call);
+    state.activeCall = call;
+    if(!state.connections[call.peer]) { /* connection may not exist yet via data channel, that's fine for calls */ }
+    openCallUI(withVideo);
+  }catch(err){
+    showToast('Could not access camera/microphone', 'error');
+    call.close();
+  }
+  state.pendingCall = null;
+}
+
+function declineIncomingCall(){
+  if(state.pendingCall){ state.pendingCall.close(); state.pendingCall=null; }
+  $('#incoming-call-toast').classList.remove('show');
+}
+
+function attachCallHandlers(call){
+  call.on('stream', remoteStream=>{
+    $('#remote-video').srcObject = remoteStream;
+  });
+  call.on('close', ()=> endCall(true));
+  call.on('error', ()=> endCall(true));
+}
+
+function openCallUI(withVideo){
+  $('#call-overlay').classList.add('show');
+  $('#local-video').srcObject = state.localStream;
+  $('#local-video-wrap').style.display = withVideo ? 'block' : 'none';
+  $('#audio-call-visual').style.display = withVideo ? 'none' : 'flex';
+  const c = state.connections[state.callWithId];
+  const nick = c ? c.nickname : 'Device';
+  $('#call-peer-name').textContent = nick;
+  $('#audio-call-avatar').textContent = initials(nick);
+  state.callSeconds = 0;
+  $('#call-timer').textContent = '00:00';
+  clearInterval(state.callTimerInt);
+  state.callTimerInt = setInterval(()=>{
+    state.callSeconds++;
+    const m = Math.floor(state.callSeconds/60).toString().padStart(2,'0');
+    const s = (state.callSeconds%60).toString().padStart(2,'0');
+    $('#call-timer').textContent = m+':'+s;
+  }, 1000);
+  $('#btn-toggle-mic').classList.remove('off');
+  $('#btn-toggle-cam').classList.remove('off');
+  $('#btn-toggle-screen-incall').classList.remove('active');
+}
+
+function endCall(){
+  if(state.activeCall){ try{ state.activeCall.close(); }catch(e){} }
+  if(state.localStream){ state.localStream.getTracks().forEach(t=>t.stop()); state.localStream=null; }
+  if(state.screenStream){ state.screenStream.getTracks().forEach(t=>t.stop()); state.screenStream=null; }
+  clearInterval(state.callTimerInt);
+  state.activeCall = null;
+  $('#call-overlay').classList.remove('show');
+  $('#remote-video').srcObject = null;
+  $('#local-video').srcObject = null;
+}
+
+function toggleMic(){
+  if(!state.localStream) return;
+  const track = state.localStream.getAudioTracks()[0];
+  if(!track) return;
+  track.enabled = !track.enabled;
+  $('#btn-toggle-mic').classList.toggle('off', !track.enabled);
+}
+function toggleCam(){
+  if(!state.localStream) return;
+  const track = state.localStream.getVideoTracks()[0];
+  if(!track) return;
+  track.enabled = !track.enabled;
+  $('#btn-toggle-cam').classList.toggle('off', !track.enabled);
+}
+
+async function toggleScreenShareInCall(){
+  if(!state.activeCall){
+    // start a fresh screen-share "call" if not already in one
+    if(!state.activeId){ showToast('Connect to a device first', 'error'); return; }
+    try{
+      const screen = await navigator.mediaDevices.getDisplayMedia({video:true});
+      const mic = await navigator.mediaDevices.getUserMedia({audio:true}).catch(()=>null);
+      const tracks = [screen.getVideoTracks()[0]];
+      if(mic) tracks.push(...mic.getAudioTracks());
+      const stream = new MediaStream(tracks);
+      state.localStream = stream;
+      state.screenStream = screen;
+      state.callVideo = true;
+      state.callWithId = state.activeId;
+      const call = state.peer.call(state.activeId, stream, {metadata:{video:true, nickname:state.nickname}});
+      attachCallHandlers(call);
+      state.activeCall = call;
+      openCallUI(true);
+      screen.getVideoTracks()[0].onended = ()=> endCall();
+    }catch(err){ showToast('Screen share was cancelled', 'error'); }
+    return;
+  }
+  if(state.screenStream){
+    // revert to camera
+    try{
+      const camStream = await navigator.mediaDevices.getUserMedia({video:true});
+      const camTrack = camStream.getVideoTracks()[0];
+      replaceVideoTrack(camTrack, camStream);
+    }catch(e){}
+    state.screenStream.getTracks().forEach(t=>t.stop());
+    state.screenStream = null;
+    $('#btn-toggle-screen-incall').classList.remove('active');
+  } else {
+    try{
+      const screen = await navigator.mediaDevices.getDisplayMedia({video:true});
+      state.screenStream = screen;
+      const screenTrack = screen.getVideoTracks()[0];
+      replaceVideoTrack(screenTrack, screen);
+      screenTrack.onended = ()=> toggleScreenShareInCall();
+      $('#btn-toggle-screen-incall').classList.add('active');
+    }catch(e){ showToast('Screen share was cancelled', 'error'); }
+  }
+}
+
+function replaceVideoTrack(track, sourceStream){
+  if(!state.activeCall) return;
+  const pc = state.activeCall.peerConnection;
+  if(pc){
+    const sender = pc.getSenders().find(s=> s.track && s.track.kind==='video');
+    if(sender) sender.replaceTrack(track);
+  }
+  const audioTracks = state.localStream ? state.localStream.getAudioTracks() : [];
+  const newLocal = new MediaStream([track, ...audioTracks]);
+  state.localStream = newLocal;
+  $('#local-video').srcObject = newLocal;
+  $('#local-video-wrap').style.display = 'block';
+  $('#audio-call-visual').style.display = 'none';
+}
+
+/* ================= Room / nearby discovery ================= */
+function hashRoom(name){
+  let h=0;
+  for(let i=0;i<name.length;i++) h = (h*31 + name.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+function joinRoom(name){
+  name = name.trim();
+  if(!name) return;
+  leaveRoom();
+  state.roomName = name;
+  const roomId = 'inshare-rm-' + hashRoom(name.toLowerCase());
+  const testConn = state.peer.connect(roomId, {reliable:true, serialization:'json'});
+  let opened = false;
+  const timer = setTimeout(()=>{
+    if(!opened){ try{ testConn.close(); }catch(e){} becomeRoomHost(roomId, name); }
+  }, 3000);
+  testConn.on('open', ()=>{
+    opened = true; clearTimeout(timer);
+    state.roomConn = testConn;
+    testConn.send({type:'room-join', id: state.myId, nickname: state.nickname});
+    showRoomStatus('In room "'+name+'" — finding nearby devices…');
+  });
+  testConn.on('data', data=>{
+    if(data.type==='room-list'){
+      showRoomStatus('In room "'+name+'" · '+(data.members.length)+' device(s) found');
+      (data.members||[]).forEach(m=>{ if(m.id!==state.myId) connectToPeer(m.id); });
+    }
+  });
+  testConn.on('error', ()=>{
+    if(!opened){ clearTimeout(timer); becomeRoomHost(roomId, name); }
+  });
+}
+
+function becomeRoomHost(roomId, name){
+  const hostPeer = new Peer(roomId, Object.assign({debug:0}, iceOptions()));
+  state.hostPeer = hostPeer;
+  state.isRoomHost = true;
+  state.roomMembers = {};
+  hostPeer.on('open', ()=>{
+    showRoomStatus('Hosting room "'+name+'" — others can now find you');
+    showToast('Room "'+name+'" created', 'success');
+  });
+  hostPeer.on('connection', conn=>{
+    conn.on('data', data=>{
+      if(data.type==='room-join'){
+        state.roomMembers[data.id] = data.nickname || 'Device';
+        const members = Object.keys(state.roomMembers).map(id=>({id, nickname: state.roomMembers[id]}));
+        members.push({id: state.myId, nickname: state.nickname});
+        conn.send({type:'room-list', members});
+        connectToPeer(data.id);
+      }
+    });
+  });
+  hostPeer.on('error', e=>{ console.warn('room host error', e); });
+}
+
+function leaveRoom(){
+  if(state.roomConn){ try{ state.roomConn.close(); }catch(e){} state.roomConn=null; }
+  if(state.hostPeer){ try{ state.hostPeer.destroy(); }catch(e){} state.hostPeer=null; }
+  state.isRoomHost = false;
+  state.roomName = null;
+  $('#room-status').style.display = 'none';
+}
+
+function showRoomStatus(text){
+  $('#room-status').style.display = 'flex';
+  $('#room-status-text').textContent = text;
+}
+
+/* ================= Clipboard sync ================= */
+function toggleClipboardSync(){
+  state.clipboardSyncOn = !state.clipboardSyncOn;
+  $('#toggle-clipboard-sync').classList.toggle('on', state.clipboardSyncOn);
+  if(state.clipboardSyncOn){
+    state.clipboardInterval = setInterval(pollClipboard, 2000);
+    showToast('Clipboard sync enabled', 'success');
+  } else {
+    clearInterval(state.clipboardInterval);
+  }
+}
+async function pollClipboard(){
+  if(!state.activeId || !document.hasFocus()) return;
+  try{
+    const text = await navigator.clipboard.readText();
+    if(text && text !== state.lastClipboardSent){
+      state.lastClipboardSent = text;
+      $('#cp-last-sent').textContent = text;
+      const c = state.connections[state.activeId];
+      if(c) c.conn.send({type:'clipboard', text});
+    }
+  }catch(e){ /* permission not granted; silently skip */ }
+}
+async function sendClipboardNow(){
+  if(!state.activeId){ showToast('Connect to a device first', 'error'); return; }
+  try{
+    const text = await navigator.clipboard.readText();
+    state.lastClipboardSent = text;
+    $('#cp-last-sent').textContent = text || '(empty)';
+    state.connections[state.activeId].conn.send({type:'clipboard', text});
+    showToast('Clipboard sent', 'success');
+  }catch(e){ showToast('Clipboard permission denied', 'error'); }
+}
+async function copyReceivedClipboard(){
+  try{
+    await navigator.clipboard.writeText(state.lastClipboardReceived || '');
+    showToast('Copied to your clipboard', 'success');
+  }catch(e){ showToast('Clipboard permission denied', 'error'); }
+}
+
+/* ================= UI: device list / active panel ================= */
+function renderDeviceList(){
+  const list = $('#device-list');
+  const ids = Object.keys(state.connections);
+  $('#device-count').textContent = ids.length ? ('('+ids.length+')') : '';
+  if(ids.length===0){
+    list.innerHTML='';
+    list.appendChild(el('div','device-empty','No devices connected yet'));
+    return;
+  }
+  list.innerHTML='';
+  ids.forEach(id=>{
+    const c = state.connections[id];
+    const item = el('div','device-item'+(state.activeId===id?' active':''));
+    item.onclick = ()=> setActive(id);
+    const avatar = el('div','device-avatar', initials(c.nickname));
+    const info = el('div','device-info');
+    info.appendChild(el('div','device-name', esc(c.nickname)));
+    info.appendChild(el('div','device-id', id.replace('is-','')));
+    item.appendChild(avatar); item.appendChild(info);
+    if(c.unread) item.appendChild(el('div','device-unread', c.unread));
+    else item.appendChild(el('div','online-dot'));
+    list.appendChild(item);
+  });
+}
+
+function renderChatHeader(){
+  const c = state.connections[state.activeId];
+  if(!c) return;
+  $('#chat-avatar').textContent = initials(c.nickname);
+  $('#chat-name').textContent = c.nickname;
+}
+
+function renderActivePanel(){
+  const has = !!state.activeId && !!state.connections[state.activeId];
+  $('#empty-state').style.display = has ? 'none' : 'flex';
+  $('#chat-view').style.display = has ? 'flex' : 'none';
+  if(has){ renderChatHeader(); renderMessages(); }
+}
+
+function closeSidebarMobile(){
+  $('#sidebar').classList.remove('open');
+  $('#sidebar-backdrop').classList.remove('show');
+}
+
+/* ================= Wire up UI events ================= */
+$('#mycode-display').addEventListener('click', ()=>{
+  if(!state.myId) return;
+  navigator.clipboard.writeText(state.myId.replace('is-','')).then(()=> showToast('Code copied', 'success')).catch(()=>{});
+});
+$('#btn-toggle-qr').addEventListener('click', ()=>{
+  const box = $('#qrcode-box');
+  const showing = box.style.display==='block';
+  box.style.display = showing ? 'none' : 'block';
+  $('#btn-toggle-qr').textContent = showing ? 'Show QR code' : 'Hide QR code';
+});
+$('#btn-connect').addEventListener('click', ()=>{
+  const v = $('#input-connect-code').value;
+  if(v.trim()){ connectToPeer(v); $('#input-connect-code').value=''; }
+});
+$('#input-connect-code').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#btn-connect').click(); });
+
+$('#btn-join-room').addEventListener('click', ()=>{
+  const v = $('#input-room-name').value;
+  if(v.trim()) joinRoom(v);
+});
+$('#input-room-name').addEventListener('keydown', e=>{ if(e.key==='Enter') $('#btn-join-room').click(); });
+
+$('#btn-menu-toggle').addEventListener('click', ()=>{
+  $('#sidebar').classList.toggle('open');
+  $('#sidebar-backdrop').classList.toggle('show');
+});
+$('#sidebar-backdrop').addEventListener('click', closeSidebarMobile);
+
+$('#btn-disconnect').addEventListener('click', ()=>{
+  const id = state.activeId;
+  if(!id) return;
+  try{ state.connections[id].conn.close(); }catch(e){}
+  removeConnection(id);
+});
+
+$('#btn-attach').addEventListener('click', ()=> $('#file-input').click());
+$('#file-input').addEventListener('change', e=>{
+  if(e.target.files.length){
+    Array.from(e.target.files).forEach(f=> sendOneFile(f, state.activeId, f.type.startsWith('video/') ? 'video' : 'file'));
+    e.target.value='';
+  }
+});
+
+$('#btn-send').addEventListener('click', sendTextMessage);
+$('#text-input').addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendTextMessage(); }
+});
+$('#text-input').addEventListener('input', function(){
+  this.style.height='auto'; this.style.height=Math.min(120, this.scrollHeight)+'px';
+});
+function sendTextMessage(){
+  const input = $('#text-input');
+  const text = input.value.trim();
+  if(!text || !state.activeId) return;
+  const c = state.connections[state.activeId];
+  c.conn.send({type:'chat', text});
+  addChatEntry(state.activeId, {from:'me', kind:'text', text, time:nowTime()});
+  input.value=''; input.style.height='auto';
+}
+
+$('#btn-mic').addEventListener('click', toggleVoiceRecording);
+
+$('#btn-call-audio').addEventListener('click', ()=> startCall(false));
+$('#btn-call-video').addEventListener('click', ()=> startCall(true));
+$('#btn-call-screen').addEventListener('click', toggleScreenShareInCall);
+$('#btn-accept-call').addEventListener('click', acceptIncomingCall);
+$('#btn-decline-call').addEventListener('click', declineIncomingCall);
+$('#btn-hangup').addEventListener('click', ()=> endCall());
+$('#btn-toggle-mic').addEventListener('click', toggleMic);
+$('#btn-toggle-cam').addEventListener('click', toggleCam);
+$('#btn-toggle-screen-incall').addEventListener('click', toggleScreenShareInCall);
+
+$('#btn-clipboard').addEventListener('click', ()=>{
+  $('#clipboard-pop').classList.toggle('show');
+});
+$('#toggle-clipboard-sync').addEventListener('click', toggleClipboardSync);
+$('#btn-send-clipboard-now').addEventListener('click', sendClipboardNow);
+$('#btn-copy-received').addEventListener('click', copyReceivedClipboard);
+
+$('#btn-settings').addEventListener('click', ()=>{
+  $('#input-nickname').value = state.nickname;
+  if(state.turnConfig){
+    $('#input-turn-url').value = state.turnConfig.url || '';
+    $('#input-turn-user').value = state.turnConfig.username || '';
+    $('#input-turn-pass').value = state.turnConfig.credential || '';
+  }
+  $('#settings-modal').classList.add('show');
+});
+$('#btn-settings-cancel').addEventListener('click', ()=> $('#settings-modal').classList.remove('show'));
+$('#btn-settings-save').addEventListener('click', ()=>{
+  const nick = $('#input-nickname').value.trim();
+  if(nick){ state.nickname = nick; localStorage.setItem('inshare_nick', nick); }
+  const turnUrl = $('#input-turn-url').value.trim();
+  if(turnUrl){
+    state.turnConfig = { url: turnUrl, username: $('#input-turn-user').value.trim(), credential: $('#input-turn-pass').value.trim() };
+    localStorage.setItem('inshare_turn', JSON.stringify(state.turnConfig));
+  } else {
+    state.turnConfig = null;
+    localStorage.removeItem('inshare_turn');
+  }
+  $('#settings-modal').classList.remove('show');
+  showToast('Settings saved — reconnecting…', 'success');
+  reinitPeer();
+});
+
+function reinitPeer(){
+  Object.values(state.connections).forEach(c=>{ try{ c.conn.close(); }catch(e){} });
+  state.connections = {};
+  state.activeId = null;
+  leaveRoom();
+  if(state.peer){ try{ state.peer.destroy(); }catch(e){} }
+  $('#mycode-display').textContent = 'connecting…';
+  $('#mycode-display').classList.add('pending');
+  renderDeviceList();
+  renderActivePanel();
+  state.peer = initPeer();
+}
+
+/* Drag & drop */
+const mainEl = $('#main');
+let dragCounter = 0;
+mainEl.addEventListener('dragenter', e=>{ e.preventDefault(); dragCounter++; if(state.activeId) $('#dropzone-overlay').style.display='flex'; });
+mainEl.addEventListener('dragleave', e=>{ e.preventDefault(); dragCounter--; if(dragCounter<=0){ $('#dropzone-overlay').style.display='none'; dragCounter=0; } });
+mainEl.addEventListener('dragover', e=> e.preventDefault());
+mainEl.addEventListener('drop', e=>{
+  e.preventDefault(); dragCounter=0; $('#dropzone-overlay').style.display='none';
+  if(!state.activeId){ showToast('Connect to a device first', 'error'); return; }
+  if(e.dataTransfer.files.length){
+    Array.from(e.dataTransfer.files).forEach(f=> sendOneFile(f, state.activeId, f.type.startsWith('video/') ? 'video' : 'file'));
+  }
+});
+
+/* Close clipboard popover on outside click */
+document.addEventListener('click', e=>{
+  const pop = $('#clipboard-pop');
+  if(pop.classList.contains('show') && !pop.contains(e.target) && e.target.id!=='btn-clipboard'){
+    pop.classList.remove('show');
+  }
+});
+
+/* ================= Boot ================= */
+state.peer = initPeer();
+renderDeviceList();
+renderActivePanel();
+
+})();
+</script>
+</body>
+</html>
